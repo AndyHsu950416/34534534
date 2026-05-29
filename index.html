@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>淡江大學 115學年度月曆行事曆</title>
+    <!-- 引入 p5.js 函式庫 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f0f2f5;
+            font-family: 'Helvetica Neue', Arial, 'LiHei Pro', sans-serif;
+            overflow: hidden;
+        }
+        #canvas-container {
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        /* 隱藏 p5 預設的按鈕邊框，我們將用 CSS 美化它 */
+        button {
+            position: absolute;
+            top: 40px;
+            padding: 8px 16px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #0d6efd;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #0b5ed7;
+        }
+        #prevBtn { left: 50px; }
+        #nextBtn { right: 50px; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <script>
+        // 統整自 115calendar.pdf 檔案的重要日程資料
+        // 注意：民國 115 年對應西元 2026 年，116 年對應 2027 年
+        const calendarEvents = {
+            "2026-8-1": { title: "第1學期開始", detail: "115學年度正式開始" },
+            "2026-9-8": { title: "新生開學典禮", detail: "含克難坡巡禮與健康檢查" },
+            "2026-9-15": { title: "開始上課", detail: "第1學期開始上課、加退選" },
+            "2026-9-25": { title: "中秋節", detail: "放假一天" },
+            "2026-10-10": { title: "國慶日", detail: "放假一天" },
+            "2026-11-7": { title: "校慶", detail: "創校76週年校慶慶祝大會" },
+            "2027-1-4": { title: "期末評量週", detail: "第1學期期末多元評量開始" },
+            "2027-1-18": { title: "寒假開始", detail: "寒假期間至 2/21 止" },
+            "2027-2-22": { title: "第2學期開學", detail: "開始上課、加退選" },
+            "2027-4-4": { title: "兒童節", detail: "民族掃墓節與兒童節連假" },
+            "2027-5-17": { title: "期中退選截止", detail: "全學期上課達三分之二" },
+            "2027-6-5": { title: "畢業典禮", detail: "115學年度畢業典禮" },
+            "2027-6-7": { title: "期末評量週", detail: "第2學期期末多元評量開始" },
+            "2027-6-28": { title: "暑假開始", detail: "全校暑假開始" }
+        };
+
+        let currentYear = 2026;
+        let currentMonth = 8; // 預設顯示 115年 8月
+        const daysOfWeek = ['日', '一', '二', '三', '四', '五', '六'];
+        
+        let canvasWidth = 800;
+        let canvasHeight = 650;
+        let margin = 40;
+        let headerHeight = 120;
+        let cellWidth, cellHeight;
+        
+        function setup() {
+            let canvas = createCanvas(canvasWidth, canvasHeight);
+            canvas.parent('canvas-container');
+            
+            cellWidth = (canvasWidth - margin * 2) / 7;
+            cellHeight = (canvasHeight - headerHeight - margin) / 6;
+
+            // 建立月份切換按鈕
+            let prevBtn = select('#prevBtn');
+            if(!prevBtn) {
+                prevBtn = createButton('◀ 上個月');
+                prevBtn.id('prevBtn');
+                prevBtn.parent('canvas-container');
+                prevBtn.mousePressed(prevMonth);
+            }
+            
+            let nextBtn = select('#nextBtn');
+            if(!nextBtn) {
+                nextBtn = createButton('下個月 ▶');
+                nextBtn.id('nextBtn');
+                nextBtn.parent('canvas-container');
+                nextBtn.mousePressed(nextMonth);
+            }
+            
+            textFont('sans-serif');
+        }
+
+        function draw() {
+            background(255);
+            drawHeader();
+            drawGrid();
+        }
+
+        function drawHeader() {
+            // 繪製標題
+            fill(33, 37, 41);
+            textAlign(CENTER, CENTER);
+            textSize(28);
+            textStyle(BOLD);
+            text("淡江大學 115學年度行事曆", canvasWidth / 2, 35);
+            
+            // 繪製目前年月 (民國與西元)
+            let rocYear = currentYear - 1911;
+            fill(13, 110, 253);
+            textSize(20);
+            text(`民國 ${rocYear} 年 ${currentMonth} 月`, canvasWidth / 2, 75);
+
+            // 繪製星期標題
+            fill(108, 117, 125);
+            textSize(16);
+            for (let i = 0; i < 7; i++) {
+                let x = margin + i * cellWidth + cellWidth / 2;
+                let y = headerHeight - 15;
+                text(daysOfWeek[i], x, y);
+            }
+        }
+
+        function drawGrid() {
+            // 取得該月第一天是星期幾與該月總天數
+            let firstDay = new Date(currentYear, currentMonth - 1, 1).getDay();
+            let daysInMonth = new Date(currentYear, currentMonth, 0).getDate();
+            
+            let hoverInfo = null; // 紀錄要顯示的 tooltip
+
+            for (let i = 0; i < 42; i++) {
+                let col = i % 7;
+                let row = Math.floor(i / 7);
+                let x = margin + col * cellWidth;
+                let y = headerHeight + row * cellHeight;
+                
+                let dayNumber = i - firstDay + 1;
+                let isCurrentMonth = dayNumber > 0 && dayNumber <= daysInMonth;
+                
+                // 畫格子
+                stroke(233, 236, 239);
+                strokeWeight(1);
+                noFill();
+                rect(x, y, cellWidth, cellHeight);
+                
+                if (isCurrentMonth) {
+                    let dateKey = `${currentYear}-${currentMonth}-${dayNumber}`;
+                    let eventObj = calendarEvents[dateKey];
+                    let isHovered = mouseX > x && mouseX < x + cellWidth && mouseY > y && mouseY < y + cellHeight;
+
+                    // 若有事件，繪製背景高亮
+                    if (eventObj) {
+                        fill(isHovered ? '#cfe2ff' : '#e7f1ff');
+                        noStroke();
+                        rect(x + 1, y + 1, cellWidth - 2, cellHeight - 2);
+                        
+                        // 事件小標籤
+                        fill(13, 110, 253);
+                        textAlign(LEFT, TOP);
+                        textSize(12);
+                        textStyle(BOLD);
+                        let title = eventObj.title;
+                        if(title.length > 5) title = title.substring(0, 5) + '...'; // 截斷過長文字
+                        text(title, x + 5, y + 25);
+                        
+                        // 記錄 Hover 狀態以便最後畫在最上層
+                        if (isHovered) {
+                            hoverInfo = {
+                                x: mouseX, 
+                                y: mouseY, 
+                                date: `${currentYear}年${currentMonth}月${dayNumber}日`,
+                                title: eventObj.title, 
+                                detail: eventObj.detail
+                            };
+                        }
+                    } else if (isHovered) {
+                        // 無事件的普通格子 Hover
+                        fill(248, 249, 250);
+                        noStroke();
+                        rect(x + 1, y + 1, cellWidth - 2, cellHeight - 2);
+                    }
+
+                    // 畫日期數字
+                    fill(33, 37, 41);
+                    if (col === 0 || col === 6) fill(220, 53, 69); // 假日顯示紅色
+                    textAlign(LEFT, TOP);
+                    textSize(14);
+                    textStyle(NORMAL);
+                    text(dayNumber, x + 5, y + 5);
+                }
+            }
+            
+            // 繪製懸浮提示框 (Tooltip)，確保在最上層
+            if (hoverInfo) {
+                drawTooltip(hoverInfo);
+            }
+        }
+
+        function drawTooltip(info) {
+            let boxW = 200;
+            let boxH = 80;
+            let boxX = info.x + 15;
+            let boxY = info.y + 15;
+            
+            // 防止 Tooltip 跑出畫布
+            if (boxX + boxW > canvasWidth) boxX = info.x - boxW - 15;
+            if (boxY + boxH > canvasHeight) boxY = info.y - boxH - 15;
+            
+            // 陰影與背景
+            drawingContext.shadowOffsetX = 2;
+            drawingContext.shadowOffsetY = 4;
+            drawingContext.shadowBlur = 10;
+            drawingContext.shadowColor = "rgba(0, 0, 0, 0.2)";
+            
+            fill(255);
+            stroke(206, 212, 218);
+            strokeWeight(1);
+            rect(boxX, boxY, boxW, boxH, 8);
+            
+            // 重置陰影
+            drawingContext.shadowOffsetX = 0;
+            drawingContext.shadowOffsetY = 0;
+            drawingContext.shadowBlur = 0;
+            
+            // 文字內容
+            noStroke();
+            textAlign(LEFT, TOP);
+            
+            fill(108, 117, 125);
+            textSize(12);
+            text(info.date, boxX + 10, boxY + 10);
+            
+            fill(13, 110, 253);
+            textSize(14);
+            textStyle(BOLD);
+            text(info.title, boxX + 10, boxY + 30);
+            
+            fill(33, 37, 41);
+            textSize(12);
+            textStyle(NORMAL);
+            text(info.detail, boxX + 10, boxY + 50);
+        }
+
+        function prevMonth() {
+            currentMonth--;
+            if (currentMonth < 1) {
+                currentMonth = 12;
+                currentYear--;
+            }
+        }
+
+        function nextMonth() {
+            currentMonth++;
+            if (currentMonth > 12) {
+                currentMonth = 1;
+                currentYear++;
+            }
+        }
+    </script>
+</body>
+</html>
